@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>番茄钟</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  background: #1a1a2e;
+  color: #eee;
+  height: 100vh;
+  overflow: hidden;
+  user-select: none;
+  -webkit-app-region: drag;
+}
+
+/* 自定义标题栏 */
+.titlebar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  background: #16213e;
+  font-size: 13px;
+  color: #aaa;
+}
+.titlebar-btns { display: flex; gap: 6px; -webkit-app-region: no-drag; }
+.titlebar-btns button {
+  width: 28px; height: 28px; border: none; border-radius: 6px;
+  background: #0f3460; color: #eee; font-size: 14px; cursor: pointer;
+}
+.titlebar-btns button:hover { background: #e94560; }
+
+/* 主体 */
+.app { display: flex; flex-direction: column; align-items: center; padding: 20px 0 10px; -webkit-app-region: no-drag; }
+
+/* 模式切换 */
+.mode-tabs { display: flex; gap: 6px; margin-bottom: 24px; }
+.mode-tabs button {
+  padding: 6px 18px; border: 2px solid #0f3460; border-radius: 20px;
+  background: transparent; color: #aaa; font-size: 13px; cursor: pointer; transition: all .2s;
+}
+.mode-tabs button.active { border-color: #e94560; color: #fff; background: rgba(233,69,96,.15); }
+
+/* 圆形计时器 */
+.timer-ring { position: relative; width: 240px; height: 240px; margin-bottom: 20px; }
+.timer-ring svg { transform: rotate(-90deg); }
+.timer-ring .bg { stroke: #16213e; }
+.timer-ring .progress {
+  stroke: #e94560; transition: stroke-dashoffset .5s linear;
+  filter: drop-shadow(0 0 6px rgba(233,69,96,.4));
+}
+.timer-text {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  font-size: 48px; font-weight: 700; letter-spacing: 2px; font-variant-numeric: tabular-nums;
+}
+.timer-label {
+  position: absolute; top: 65%; left: 50%; transform: translate(-50%, 0);
+  font-size: 12px; color: #888;
+}
+
+/* 控制按钮 */
+.controls { display: flex; gap: 16px; margin-bottom: 20px; }
+.controls button {
+  width: 56px; height: 56px; border: none; border-radius: 50%;
+  font-size: 22px; cursor: pointer; transition: all .15s;
+}
+.btn-start { background: #e94560; color: #fff; }
+.btn-start:hover { background: #c73650; }
+.btn-start.running { background: #f5a623; }
+.btn-start.running:hover { background: #d4901e; }
+.btn-reset { background: #0f3460; color: #eee; }
+.btn-reset:hover { background: #1a4a8a; }
+
+/* 统计 */
+.stats { display: flex; gap: 30px; font-size: 13px; color: #888; margin-bottom: 16px; }
+.stats span { color: #e94560; font-weight: 600; }
+
+/* 设置面板 */
+.settings-toggle {
+  background: none; border: none; color: #555; font-size: 12px;
+  cursor: pointer; padding: 4px 8px; border-radius: 4px;
+}
+.settings-toggle:hover { color: #aaa; }
+
+.settings-panel {
+  display: none; background: #16213e; border-radius: 12px;
+  padding: 16px 20px; margin-top: 10px; width: 320px;
+}
+.settings-panel.show { display: block; }
+.setting-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 8px 0; border-bottom: 1px solid #0f3460; font-size: 13px;
+}
+.setting-row:last-child { border: none; }
+.setting-row label { color: #aaa; }
+.setting-row input {
+  width: 60px; text-align: center; padding: 4px; border: 1px solid #0f3460;
+  border-radius: 6px; background: #1a1a2e; color: #eee; font-size: 13px;
+}
+.setting-row input:focus { outline: none; border-color: #e94560; }
+
+/* 完成弹窗 */
+.overlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5);
+  justify-content: center; align-items: center; z-index: 100;
+}
+.overlay.show { display: flex; }
+.modal {
+  background: #16213e; border-radius: 16px; padding: 30px 40px;
+  text-align: center; animation: popIn .25s ease;
+}
+.modal h2 { font-size: 20px; margin-bottom: 8px; }
+.modal p { color: #888; font-size: 14px; margin-bottom: 20px; }
+.modal button {
+  padding: 8px 24px; border: none; border-radius: 20px;
+  background: #e94560; color: #fff; font-size: 14px; cursor: pointer;
+}
+
+@keyframes popIn {
+  from { transform: scale(.8); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+</style>
+</head>
+<body>
+
+<!-- 标题栏 -->
+<div class="titlebar">
+  <span>番茄钟</span>
+  <div class="titlebar-btns">
+    <button onclick="ipcRenderer.send('window-minimize')">—</button>
+    <button onclick="ipcRenderer.send('window-close')">✕</button>
+  </div>
+</div>
+
+<!-- 主体 -->
+<div class="app">
+  <!-- 模式 -->
+  <div class="mode-tabs">
+    <button class="active" data-mode="work" onclick="switchMode('work')">专注</button>
+    <button data-mode="short" onclick="switchMode('short')">短休息</button>
+    <button data-mode="long" onclick="switchMode('long')">长休息</button>
+  </div>
+
+  <!-- 圆形进度 -->
+  <div class="timer-ring">
+    <svg width="240" height="240">
+      <circle class="bg" cx="120" cy="120" r="108" fill="none" stroke-width="8"/>
+      <circle class="progress" id="progressCircle" cx="120" cy="120" r="108"
+        fill="none" stroke-width="8" stroke-linecap="round"
+        stroke-dasharray="678.58" stroke-dashoffset="0"/>
+    </svg>
+    <div class="timer-text" id="timerText">25:00</div>
+    <div class="timer-label" id="timerLabel">准备专注</div>
+  </div>
+
+  <!-- 按钮 -->
+  <div class="controls">
+    <button class="btn-reset" onclick="resetTimer()" title="重置">↺</button>
+    <button class="btn-start" id="startBtn" onclick="toggleTimer()" title="开始">▶</button>
+  </div>
+
+  <!-- 统计 -->
+  <div class="stats">
+    <div>今日完成 <span id="todayCount">0</span></div>
+    <div>本轮 <span id="roundCount">0</span>/4</div>
+  </div>
+
+  <!-- 设置 -->
+  <button class="settings-toggle" onclick="toggleSettings()">⚙ 设置</button>
+  <div class="settings-panel" id="settingsPanel">
+    <div class="setting-row">
+      <label>专注时长 (分钟)</label>
+      <input type="number" id="setWork" value="25" min="1" max="120" onchange="updateSettings()">
+    </div>
+    <div class="setting-row">
+      <label>短休息 (分钟)</label>
+      <input type="number" id="setShort" value="5" min="1" max="60" onchange="updateSettings()">
+    </div>
+    <div class="setting-row">
+      <label>长休息 (分钟)</label>
+      <input type="number" id="setLong" value="15" min="1" max="60" onchange="updateSettings()">
+    </div>
+    <div class="setting-row">
+      <label>长休息间隔 (轮)</label>
+      <input type="number" id="setRounds" value="4" min="2" max="10" onchange="updateSettings()">
+    </div>
+  </div>
+</div>
+
+<!-- 完成弹窗 -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <h2 id="modalTitle">时间到！</h2>
+    <p id="modalMsg">休息一下吧</p>
+    <button onclick="closeModal()">好的</button>
+  </div>
+</div>
+
+<script>
+const { ipcRenderer } = require('electron');
+
+const config = { work: 25, short: 5, long: 15, rounds: 4 };
+
+const MODES = {
+  work:  { label: '准备专注', runningLabel: '专注中...',   color: '#e94560' },
+  short: { label: '短休息',   runningLabel: '短休息中...', color: '#4ecdc4' },
+  long:  { label: '长休息',   runningLabel: '长休息中...', color: '#45b7d1' },
+};
+
+let currentMode = 'work';
+let totalSeconds = config.work * 60;
+let remainingSeconds = totalSeconds;
+let timerId = null;
+let isRunning = false;
+let roundCount = 0;
+let todayCount = 0;
+
+const timerText = document.getElementById('timerText');
+const timerLabel = document.getElementById('timerLabel');
+const progressCircle = document.getElementById('progressCircle');
+const startBtn = document.getElementById('startBtn');
+const modeTabs = document.querySelectorAll('.mode-tabs button');
+const circumference = 2 * Math.PI * 108;
+
+let audioCtx = null;
+function playSound() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const notes = [523.25, 659.25, 783.99];
+    notes.forEach((freq, i) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.frequency.value = freq;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.3, audioCtx.currentTime + i * 0.2);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + i * 0.2 + 0.4);
+      osc.start(audioCtx.currentTime + i * 0.2);
+      osc.stop(audioCtx.currentTime + i * 0.2 + 0.5);
+    });
+  } catch(e) { console.error('playSound failed:', e); }
+}
+
+function formatTime(s) {
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+}
+
+function updateDisplay() {
+  const timeStr = formatTime(remainingSeconds);
+  timerText.textContent = timeStr;
+  progressCircle.style.strokeDashoffset = circumference * (1 - remainingSeconds / totalSeconds);
+  document.title = `${timeStr} - 番茄钟`;
+}
+
+function stopTimer() {
+  clearInterval(timerId);
+  timerId = null;
+  isRunning = false;
+  startBtn.textContent = '▶';
+  startBtn.classList.remove('running');
+}
+
+function switchMode(mode) {
+  currentMode = mode;
+  const modeConfig = MODES[mode];
+  totalSeconds = config[mode] * 60;
+  remainingSeconds = totalSeconds;
+  timerLabel.textContent = modeConfig.label;
+
+  modeTabs.forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.mode === mode);
+  });
+
+  progressCircle.style.stroke = modeConfig.color;
+  updateDisplay();
+}
+
+function toggleTimer() {
+  if (isRunning) {
+    stopTimer();
+    timerLabel.textContent = '已暂停';
+  } else {
+    isRunning = true;
+    startBtn.textContent = '⏸';
+    startBtn.classList.add('running');
+    timerLabel.textContent = MODES[currentMode].runningLabel;
+    timerId = setInterval(() => {
+      if (remainingSeconds <= 0) return;
+      remainingSeconds--;
+      if (remainingSeconds <= 0) {
+        stopTimer();
+        onComplete();
+      } else {
+        updateDisplay();
+      }
+    }, 1000);
+  }
+}
+
+function resetTimer() {
+  if (isRunning) stopTimer();
+  switchMode(currentMode);
+}
+
+function onComplete() {
+  playSound();
+  if (currentMode === 'work') {
+    roundCount++;
+    todayCount++;
+    document.getElementById('todayCount').textContent = todayCount;
+    document.getElementById('roundCount').textContent = roundCount;
+    if (roundCount >= config.rounds) {
+      showModal('长休息时间！', '你已完成一轮，好好放松一下 🎉');
+      switchMode('long');
+      roundCount = 0;
+    } else {
+      showModal('专注完成！', '休息 5 分钟吧 ☕');
+      switchMode('short');
+    }
+  } else {
+    showModal('休息结束', '准备好继续专注了吗？ 💪');
+    switchMode('work');
+  }
+}
+
+function showModal(title, msg) {
+  document.getElementById('modalTitle').textContent = title;
+  document.getElementById('modalMsg').textContent = msg;
+  document.getElementById('overlay').classList.add('show');
+}
+function closeModal() {
+  document.getElementById('overlay').classList.remove('show');
+}
+
+function toggleSettings() {
+  document.getElementById('settingsPanel').classList.toggle('show');
+}
+function updateSettings() {
+  config.work = Math.max(1, Math.min(120, parseInt(document.getElementById('setWork').value) || 25));
+  config.short = Math.max(1, Math.min(60, parseInt(document.getElementById('setShort').value) || 5));
+  config.long = Math.max(1, Math.min(60, parseInt(document.getElementById('setLong').value) || 15));
+  config.rounds = Math.max(1, Math.min(10, parseInt(document.getElementById('setRounds').value) || 4));
+  if (!isRunning) switchMode(currentMode);
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.code === 'Space') { e.preventDefault(); toggleTimer(); }
+  if (e.code === 'KeyR') resetTimer();
+});
+
+updateDisplay();
+</script>
+</body>
+</html>
